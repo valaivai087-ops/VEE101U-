@@ -1,0 +1,49 @@
+(() => {
+  'use strict';
+  const papers=window.VEETeacherPapers;
+  if(!Array.isArray(papers)||papers.length!==65)return;
+  const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const file='https://drive.google.com/file/d/1hH6pfAK-vJ3qjc51iom30wtHNjcGbl_o';
+  let unit=1,playback=0,held=[];
+  const full=q=>q.english.replace(/[a-z]*_{2,}[a-z]*(?:\s*\([a-z]+\))?/i,q.answerWord).replace(/\bofit\b/g,'of it').replace(/\bofliving\b/g,'of living');
+  const title=u=>`Level ${u.level} · Unit ${u.unitNumber}（全書 ${u.id}）`;
+  const speechButton=(en,label)=>`<button type="button" class="teacher-speech exam-no-print" data-teacher-speak="${esc(en)}">▶ ${esc(label)}</button>`;
+  function stop(){playback++;held=[];if('speechSynthesis' in window)speechSynthesis.cancel();if($('teacherSpeechStatus'))$('teacherSpeechStatus').textContent='已停止朗讀';}
+  function speak(lines){
+    stop();if(!('speechSynthesis' in window)){$('teacherSpeechStatus').textContent='此瀏覽器不支援語音朗讀';return;}
+    const generation=playback;let index=0;const rate=Number($('teacherRate').value);
+    function next(){
+      if(generation!==playback)return;
+      if(index>=lines.length){$('teacherSpeechStatus').textContent='英文朗讀完成';held=[];return;}
+      const text=lines[index++],utterance=new SpeechSynthesisUtterance(text);held.push(utterance);utterance.lang='en-US';utterance.rate=rate;
+      const voices=speechSynthesis.getVoices();const voice=voices.find(v=>v.lang==='en-US')||voices.find(v=>v.lang.startsWith('en'));if(voice)utterance.voice=voice;
+      $('teacherSpeechStatus').textContent=`準備朗讀 ${index} / ${lines.length}`;
+      utterance.onstart=()=>{if(generation===playback)$('teacherSpeechStatus').textContent=`朗讀中 ${index} / ${lines.length}`;};
+      utterance.onend=next;utterance.onerror=e=>{if(generation===playback)$('teacherSpeechStatus').textContent=`朗讀未完成（${e.error}），請再按播放`;};speechSynthesis.speak(utterance);
+    }next();
+  }
+  function downloadAll(){
+    const text=['VEE101T 原始教用考卷・65單元雙語對照','來源：原始130頁教用PDF；原題順序、選項及答案均依原卷。中文為輔助翻譯。',...papers.flatMap(u=>[title(u),...u.questions.map(q=>[`${q.number}. ${q.english}`,`中文：${q.chinese}`,...q.options.map(o=>`(${o.letter}) ${o.english}：${o.chinese}`),`教用答案：${q.answer} ${q.kind==='spelling'?'':q.answerWord}`,`完整句：${full(q)}`,`原卷第 ${q.page} 頁`].join('\n'))])].join('\n\n');
+    const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='VEE101T-65單元教用原卷-雙語對照.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function renderQuestions(){
+    stop();const u=papers[unit-1];$('originalPdfUnit').value=String(unit);$('teacherUnitHeading').textContent=title(u);$('originalPdfPages').textContent=`原卷第 ${u.pages[0]}–${u.pages[1]} 頁 · 本單元 25 題 · 全書 1,625 題`;
+    $('teacherPrev').disabled=unit===1;$('teacherNext').disabled=unit===65;
+    $('teacherQuestions').innerHTML=u.questions.map(q=>`${[1,16,21].includes(q.number)?`<h3 class="teacher-section">${q.number===1?'I. 配合題 Matching':q.number===16?'II. 選擇題 Multiple Choice':'III. 拼字題 Spelling'} · 每題 4 分</h3>`:''}<article class="teacher-question" data-question="${q.number}"><div class="teacher-qheading"><strong>第 ${q.number} 題</strong><small>原卷第 ${q.page} 頁</small></div><p class="teacher-en" lang="en">${esc(q.english)}</p><div class="teacher-actions">${speechButton(q.english.replace(/[a-z]*_{2,}[a-z]*/ig,' blank '),'朗讀原題')}${speechButton(full(q),'朗讀完整句')}</div><p class="teacher-zh" lang="zh-Hant"><strong>中文：</strong>${esc(q.chinese)}</p>${q.options.length?`<div class="teacher-options">${q.options.map(o=>`<div class="teacher-option"><span><strong>(${o.letter}) ${esc(o.english)}</strong><br>${esc(o.chinese)}</span>${speechButton(o.english,`選項 ${o.letter}`)}</div>`).join('')}</div>`:''}<div class="teacher-answer"><strong>教用答案：</strong>${q.kind==='spelling'?esc(q.answer):`(${esc(q.answer)}) ${esc(q.answerWord)}`}</div><details><summary>完整原句與解析</summary><p lang="en">${esc(full(q))}</p><p>依教用原卷答案，將 <strong>${esc(q.answerWord)}</strong> 填回第 ${q.number} 題。${esc(q.chinese)}</p></details></article>`).join('');
+  }
+  function open(id=1){
+    unit=Math.max(1,Math.min(65,Number(id)||1));const target=$('originalPdfView');
+    for(const id of ['wordView','exampleView','lookupResults','examView','originalPaperView'])$(id).hidden=true;
+    const directory=$('unitDirectory');if(directory)directory.closest('section').hidden=true;target.hidden=false;
+    if(!$('teacherQuestions')){
+      target.innerHTML=`<div class="exam-panel teacher-panel"><div class="exam-heading"><h2>原始教用考卷 · 雙語與英文朗讀</h2><a href="${file}/view" target="_blank" rel="noopener">開啟／列印原 PDF ↗</a></div><p class="exam-muted">以 VEE101T.pdf 教用卷為準。左側保留全部 130 頁原貌，右側逐題呈現原題、原選項、教用答案、中文翻譯與英文朗讀。65 單元共 1,625 題；中文為輔助翻譯，原文與答案以原卷為準。</p><div class="teacher-toolbar exam-no-print"><label>原教用卷單元<select id="originalPdfUnit">${papers.map(u=>`<option value="${u.id}">${title(u)}</option>`).join('')}</select></label><div class="teacher-actions"><button type="button" id="teacherPrev">上一單元</button><button type="button" id="teacherNext">下一單元</button><button type="button" id="teacherDownload">下載全書雙語</button></div><label>英文語速<select id="teacherRate"><option value="0.7">慢速</option><option value="0.85" selected>適中</option><option value="1">正常</option></select></label><div class="teacher-actions"><button type="button" id="teacherReadUnit">▶ 朗讀本單元完整句</button><button type="button" id="teacherStop">停止朗讀</button></div></div><p id="originalPdfPages" role="status"></p><p id="teacherSpeechStatus" role="status" aria-live="polite" class="exam-no-print"></p><div class="teacher-layout"><div class="teacher-pdf"><p class="exam-muted">原 PDF 保留原有 Drive 存取權限。請在檢視器頁碼欄輸入上方原卷頁碼；若無法預覽，請用上方連結開啟。</p><iframe id="originalPdfFrame" title="VEE101T原始教用PDF，130頁" src="${file}/preview" allow="fullscreen" allowfullscreen></iframe></div><section class="teacher-bilingual" aria-label="教用原卷逐題雙語"><h2 id="teacherUnitHeading"></h2><div id="teacherQuestions"></div></section></div></div>`;
+      $('originalPdfUnit').onchange=e=>{unit=Number(e.target.value);renderQuestions();};$('teacherPrev').onclick=()=>{unit--;renderQuestions();};$('teacherNext').onclick=()=>{unit++;renderQuestions();};$('teacherDownload').onclick=downloadAll;$('teacherStop').onclick=stop;
+      $('teacherReadUnit').onclick=()=>speak(papers[unit-1].questions.map(q=>`Question ${q.number}. ${full(q)}`));
+      target.addEventListener('click',e=>{const b=e.target.closest('[data-teacher-speak]');if(b)speak([b.dataset.teacherSpeak]);});
+    }renderQuestions();document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.id==='tabOriginalPdf'));
+  }
+  $('tabOriginalPdf').textContent='教用原卷・雙語朗讀';$('tabOriginalPaper').textContent='教用卷中英對照';
+  $('tabOriginalPdf').onclick=null;$('tabOriginalPaper').onclick=null;
+  document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&['tabOriginalPdf','tabOriginalPaper'].includes(b.id))open($('unit').value==='all'?1:$('unit').value);else if(b)stop();});
+  document.addEventListener('click',e=>{const b=e.target.closest('#unitDirectory button');if(b&&b.textContent==='原始考卷'){const card=b.closest('article'),selector=card.querySelector('[data-exam-unit]');if(selector){e.preventDefault();e.stopPropagation();open(selector.dataset.examUnit);}}},true);
+})();
