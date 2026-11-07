@@ -3,3 +3,4 @@
 @media(max-width:1100px){.teacher-toolbar{grid-template-columns:1fr 1fr}.teacher-layout{grid-template-columns:1fr}.teacher-pdf{position:static}.teacher-pdf iframe{height:70vh}.teacher-bilingual{max-height:none;overflow:visible}}
 @media(max-width:600px){.teacher-panel{padding:10px}.teacher-toolbar,.teacher-options{grid-template-columns:1fr}.teacher-question{padding:12px}.teacher-en{font-size:17px}}
 @media print{.teacher-pdf,.teacher-toolbar{display:none}.teacher-layout{display:block}.teacher-bilingual{max-height:none;overflow:visible}.teacher-question details{display:block}.teacher-panel{border:0;padding:0}}
+.instant-score{position:sticky;top:0;z-index:2;background:#e8f6f5;padding:12px;font-weight:bold}.instant-choice{display:block;padding:6px}.instant-choice input{width:auto}.instant-feedback{color:#174f63}.teacher-question fieldset{margin:12px 0}

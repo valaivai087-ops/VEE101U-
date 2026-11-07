@@ -44,6 +44,79 @@
   }
   $('tabOriginalPdf').textContent='教用原卷・雙語朗讀';$('tabOriginalPaper').textContent='教用卷中英對照';
   $('tabOriginalPdf').onclick=null;$('tabOriginalPaper').onclick=null;
+  const quizKey = 'vee101t-instant-quiz-v1';
+  const normalize = value => value.normalize('NFKC').trim().toLowerCase();
+  function readStorage(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) || fallback; }
+    catch { return fallback; }
+  }
+  let quizState = readStorage(quizKey, {points:0, units:{}});
+  function openQuiz(id) {
+    const selected = papers[Number(id)-1] || papers[0];
+    const view = $('examView');
+    stop();
+    for (const name of ['originalPdfView','originalPaperView','wordView','exampleView','lookupResults']) $(name).hidden = true;
+    $('unitDirectory')?.closest('section').setAttribute('hidden','');
+    view.hidden = false;
+    document.querySelectorAll('.tabs button').forEach(button => button.classList.toggle('active', button.id === 'tabExam'));
+    const answers = quizState.units[selected.id] ||= {};
+    const legacyPoints = Number(readStorage('vee101u-exam-totals-v1', {}).points) || 0;
+    view.innerHTML = `<div class="exam-panel"><h2>教用原卷測驗 · ${title(selected)}</h2>
+      <label>測驗單元<select id="instantUnit">${papers.map(p => `<option value="${p.id}" ${p.id===selected.id?'selected':''}>${title(p)}</option>`).join('')}</select></label>
+      <p>每次依原卷順序作答 25 題，包含 15 題配合題、5 題選擇題、5 題拼字題。每題 4 分。</p>
+      <div class="instant-score" id="instantScore" role="status"></div>
+      <p id="instantStorage" role="status"></p><button type="button" id="instantRestart" hidden>再做一次完整考卷</button>
+      ${selected.questions.map(q => `<form class="teacher-question" data-number="${q.number}">
+        ${[1,16,21].includes(q.number)?`<h3>${{1:'I. 配合題',16:'II. 選擇題',21:'III. 拼字題'}[q.number]}</h3>`:''}
+        <p lang="en"><strong>${q.number}.</strong> ${esc(q.english)}</p>
+        ${q.options.length ? `<fieldset><legend>選擇答案</legend>${q.options.map(o => `<label class="instant-choice"><input type="radio" name="answer" value="${o.letter}" required> (${o.letter}) ${esc(o.english)}</label>`).join('')}</fieldset>` : '<label>輸入完整英文單字<input name="answer" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>'}
+        <button type="submit">確認答案</button><div class="instant-feedback" role="status"></div></form>`).join('')}</div>`;
+    function updateScore() {
+      const results = Object.values(answers);
+      $('instantScore').textContent = `已作答 ${results.length} / 25 題 · 本次 ${results.filter(a=>a.correct).length*4} / 100 分 · 累積 ${legacyPoints + quizState.points} 分`;
+      $('instantRestart').hidden = results.length !== 25;
+    }
+    function showResult(form, question, result) {
+      const correctAnswer = question.options.length ? `(${question.answer}) ${question.answerWord}` : question.answerWord;
+      form.querySelector('.instant-feedback').innerHTML = `<p><strong>${result.correct?'答對，+4 分':'答錯，+0 分'}</strong> · 你的答案 ${esc(result.value)} · 正確答案 ${esc(correctAnswer)}</p><p lang="en">${esc(full(question))}</p><p>${esc(question.chinese)}</p>`;
+      form.querySelectorAll('input, button').forEach(control => { control.disabled = true; });
+    }
+    for (const form of view.querySelectorAll('form[data-number]')) {
+      const question = selected.questions[Number(form.dataset.number)-1];
+      if (answers[question.number]) showResult(form, question, answers[question.number]);
+      form.onsubmit = event => {
+        event.preventDefault();
+        if (answers[question.number]) return;
+        const value = String(new FormData(form).get('answer') || '').trim();
+        if (!value) return;
+        const result = {value, correct: normalize(value) === normalize(question.answer)};
+        answers[question.number] = result;
+        if (result.correct) quizState.points += 4;
+        saveQuiz();
+        showResult(form, question, result);
+        updateScore();
+      };
+    }
+    function saveQuiz() {
+      try { localStorage.setItem(quizKey, JSON.stringify(quizState)); }
+      catch { $('instantStorage').textContent = '瀏覽器無法儲存進度。本次分數仍會顯示。'; }
+    }
+    $('instantRestart').onclick = () => {
+      quizState.units[selected.id] = {};
+      saveQuiz();
+      openQuiz(selected.id);
+      view.scrollIntoView({block:'start'});
+    };
+    $('instantUnit').onchange = event => openQuiz(event.target.value);
+    updateScore();
+  }
+  $('tabExam').onclick = () => openQuiz($('unit').value);
+  document.addEventListener('click', event => {
+    const button = event.target.closest('#unitDirectory [data-exam-unit]');
+    if (!button) return;
+    event.stopPropagation();
+    openQuiz(button.dataset.examUnit);
+  }, true);
   document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&['tabOriginalPdf','tabOriginalPaper'].includes(b.id))open($('unit').value==='all'?1:$('unit').value);else if(b)stop();});
   document.addEventListener('click',e=>{const b=e.target.closest('#unitDirectory button');if(b&&b.textContent==='原始考卷'){const card=b.closest('article'),selector=card.querySelector('[data-exam-unit]');if(selector){e.preventDefault();e.stopPropagation();open(selector.dataset.examUnit);}}},true);
 })();
