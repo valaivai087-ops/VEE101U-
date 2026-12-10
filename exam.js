@@ -33,12 +33,12 @@
   }
   const selected = () => [...view.querySelectorAll('[name=examUnit]:checked')].map(x=>Number(x.value));
   function count(){const n=pool(selected(),$('examType').value).length;$('examPool').textContent=`已選 ${selected().length} 個單元 · 可用 ${n} 題（不足設定題數時，以可用題數出卷）`;}
-  function start(paper){
+  function start(paper){if(!paper&&!window.LifeOSGrades?.require())return;
     const ids=selected(),type=$('examType').value;let source=pool(ids,type);
     if(!ids.length||!source.length){$('examError').textContent='請至少選擇一個有可用題目的單元。';return;}
     source=shuffle(source).slice(0,$('examCount').value==='all'?source.length:Number($('examCount').value));
     const questions=source.map(q=>({...q,options:type==='meaning'?shuffle([q.answer,...shuffle([...new Set(data.cards.map(c=>c.meaningZh).filter(m=>m&&m!==q.answer))]).slice(0,3)]):null}));
-    const minutes=Number($('examTime').value);exam={questions,ids,type,paper,answers:{},done:false,started:Date.now(),deadline:minutes&&!paper?Date.now()+minutes*60000:null};draw();
+    const minutes=Number($('examTime').value);exam={lgId:crypto.randomUUID(),questions,ids,type,paper,answers:{},done:false,started:Date.now(),deadline:minutes&&!paper?Date.now()+minutes*60000:null};draw();
   }
   function draw(){
     view.onchange=null;
@@ -58,8 +58,8 @@
     $('examForm').querySelectorAll('input').forEach(x=>x.disabled=true);$('examSubmit').hidden=true;
     const score=Math.round(correct/exam.questions.length*100);
     $('examSummary').innerHTML=exam.paper?'<p>已顯示參考答案，可另外列印答案卷。</p>':`<p class="exam-score">${score} 分</p><p>答對 ${correct} / ${exam.questions.length} 題 · 用時 ${Math.floor((Date.now()-exam.started)/60000)} 分 ${Math.floor((Date.now()-exam.started)/1000)%60} 秒</p>`;
-    if(!exam.paper){totals.attempts++;totals.points+=score;totals.correct+=correct;totals.questions+=exam.questions.length;try{localStorage.setItem(totalsKey,JSON.stringify(totals));}catch{storageWarning='此瀏覽器無法儲存累積成績。';}$('examSummary').insertAdjacentHTML('beforeend',`<p>累積 ${totals.points} 分 · ${totals.attempts} 次測驗 · 總答對 ${totals.correct} / ${totals.questions} 題</p>`);history.unshift({date:new Date().toISOString(),label:unitsLabel(exam.ids),score});history=history.slice(0,20);try{localStorage.setItem(key,JSON.stringify(history));}catch{storageWarning='此瀏覽器無法儲存紀錄；本次成績仍可查看。';}if(storageWarning)$('examSummary').append(document.createTextNode(storageWarning));}
-    if(!exam.paper&&wrong.length){const retry=document.createElement('button');retry.type='button';retry.textContent=`錯題重練（${wrong.length} 題）`;retry.onclick=()=>{exam={...exam,questions:shuffle(wrong),answers:{},done:false,started:Date.now(),deadline:null};draw();};$('examAfter').append(retry);}
+    if(!exam.paper){window.LifeOSGrades?.record({id:exam.lgId,unit:unitsLabel(exam.ids)+' · '+exam.type,correct,total:exam.questions.length,points:score,maxPoints:100});$('examSummary').setAttribute('data-lg-score','');totals.attempts++;totals.points+=score;totals.correct+=correct;totals.questions+=exam.questions.length;try{localStorage.setItem(totalsKey,JSON.stringify(totals));}catch{storageWarning='此瀏覽器無法儲存累積成績。';}$('examSummary').insertAdjacentHTML('beforeend',`<p>累積 ${totals.points} 分 · ${totals.attempts} 次測驗 · 總答對 ${totals.correct} / ${totals.questions} 題</p>`);history.unshift({date:new Date().toISOString(),label:unitsLabel(exam.ids),score});history=history.slice(0,20);try{localStorage.setItem(key,JSON.stringify(history));}catch{storageWarning='此瀏覽器無法儲存紀錄；本次成績仍可查看。';}if(storageWarning)$('examSummary').append(document.createTextNode(storageWarning));}
+    if(!exam.paper&&wrong.length){const retry=document.createElement('button');retry.type='button';retry.textContent=`錯題重練（${wrong.length} 題）`;retry.onclick=()=>{exam={...exam,lgId:crypto.randomUUID(),questions:shuffle(wrong),answers:{},done:false,started:Date.now(),deadline:null};draw();};$('examAfter').append(retry);}
     const print=document.createElement('button');print.type='button';print.textContent='列印答案與解析';print.onclick=()=>{view.classList.add('exam-print-answers');window.print();};$('examAfter').append(print);$('examSummary').scrollIntoView({block:'center'});
   }
   function enter(){active=true;document.querySelector('.controls').hidden=true;document.querySelector('header').querySelector('.top').insertAdjacentElement('afterend',navigation);navigation.hidden=false;view.hidden=false;['wordView','exampleView','lookupResults'].forEach(id=>$(id).hidden=true);setup();}

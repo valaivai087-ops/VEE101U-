@@ -51,7 +51,7 @@
     catch { return fallback; }
   }
   let quizState = readStorage(quizKey, {points:0, units:{}});
-  function openQuiz(id) {
+  const lgTeacherRuns={};function openQuiz(id) {
     const selected = papers[Number(id)-1] || papers[0];
     const view = $('examView');
     stop();
@@ -59,7 +59,7 @@
     $('unitDirectory')?.closest('section').setAttribute('hidden','');
     view.hidden = false;
     document.querySelectorAll('.tabs button').forEach(button => button.classList.toggle('active', button.id === 'tabExam'));
-    const answers = quizState.units[selected.id] ||= {};
+    const answers = quizState.units[selected.id] ||= {};const lg=lgTeacherRuns[selected.id]||={fresh:new Set(),id:crypto.randomUUID()};const fresh=lg.fresh,lgId=lg.id;
     const legacyPoints = Number(readStorage('vee101u-exam-totals-v1', {}).points) || 0;
     view.innerHTML = `<div class="exam-panel"><h2>教用原卷測驗 · ${title(selected)}</h2>
       <label>測驗單元<select id="instantUnit">${papers.map(p => `<option value="${p.id}" ${p.id===selected.id?'selected':''}>${title(p)}</option>`).join('')}</select></label>
@@ -72,7 +72,7 @@
         ${q.options.length ? `<fieldset><legend>選擇答案</legend>${q.options.map(o => `<label class="instant-choice"><input type="radio" name="answer" value="${o.letter}" required> (${o.letter}) ${esc(o.english)}</label>`).join('')}</fieldset>` : '<label>輸入完整英文單字<input name="answer" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>'}
         <button type="submit">確認答案</button><div class="instant-feedback" role="status"></div></form>`).join('')}</div>`;
     function updateScore() {
-      const results = Object.values(answers);
+      const results = Object.values(answers);$('instantScore').setAttribute('data-lg-score','');if(results.length===25&&fresh.size===25)window.LifeOSGrades?.record({id:lgId,unit:'教用原卷 '+title(selected),correct:results.filter(a=>a.correct).length,total:25,points:results.filter(a=>a.correct).length*4,maxPoints:100});
       $('instantScore').textContent = `已作答 ${results.length} / 25 題 · 本次 ${results.filter(a=>a.correct).length*4} / 100 分 · 累積 ${legacyPoints + quizState.points} 分`;
       $('instantRestart').hidden = results.length !== 25;
     }
@@ -86,11 +86,12 @@
       if (answers[question.number]) showResult(form, question, answers[question.number]);
       form.onsubmit = event => {
         event.preventDefault();
+        if(!window.LifeOSGrades?.require())return;
         if (answers[question.number]) return;
         const value = String(new FormData(form).get('answer') || '').trim();
         if (!value) return;
         const result = {value, correct: normalize(value) === normalize(question.answer)};
-        answers[question.number] = result;
+        answers[question.number] = result;fresh.add(question.number);
         if (result.correct) quizState.points += 4;
         saveQuiz();
         showResult(form, question, result);
@@ -102,7 +103,7 @@
       catch { $('instantStorage').textContent = '瀏覽器無法儲存進度。本次分數仍會顯示。'; }
     }
     $('instantRestart').onclick = () => {
-      quizState.units[selected.id] = {};
+      quizState.units[selected.id] = {};delete lgTeacherRuns[selected.id];
       saveQuiz();
       openQuiz(selected.id);
       view.scrollIntoView({block:'start'});
