@@ -50,31 +50,50 @@
     try { return JSON.parse(localStorage.getItem(key)) || fallback; }
     catch { return fallback; }
   }
-  let quizState = readStorage(quizKey, {points:0, units:{}});
-  const lgTeacherRuns={};function openQuiz(id) {
-    const selected = papers[Number(id)-1] || papers[0];
+  const attemptPrefix='vee101t-teacher-run-v2:';
+  const attemptKey=(uid,id)=>attemptPrefix+encodeURIComponent(uid)+':'+id;
+  const currentUid=()=>window.LifeOSGrades?.getProfile()?.uid||null;
+  function getRun(uid,id){const x=readStorage(attemptKey(uid,id),null);return x?.uid===uid&&x.unit===id&&typeof x.id==='string'&&x.answers?x:null}
+  function writeRun(x){try{localStorage.setItem(attemptKey(x.uid,x.unit),JSON.stringify(x));return true}catch{return false}}
+  function localPoints(uid){let n=0;try{const prefix=attemptPrefix+encodeURIComponent(uid)+':';for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(prefix)){const x=readStorage(k,null);if(x?.uid===uid)n+=(x.pastPoints||0)+Object.values(x.answers||{}).filter(a=>a.correct).length*4}}}catch{}return n}
+  let currentUnit=1,onGradeUpdate=null;
+  function openQuiz(id) {
+    const selected = papers[Number(id)-1] || papers[0];currentUnit=selected.id;
     const view = $('examView');
     stop();
     for (const name of ['originalPdfView','originalPaperView','wordView','exampleView','lookupResults']) $(name).hidden = true;
     $('unitDirectory')?.closest('section').setAttribute('hidden','');
     view.hidden = false;
     document.querySelectorAll('.tabs button').forEach(button => button.classList.toggle('active', button.id === 'tabExam'));
-    const answers = quizState.units[selected.id] ||= {};const lg=lgTeacherRuns[selected.id]||={fresh:new Set(),id:crypto.randomUUID()};const fresh=lg.fresh,lgId=lg.id;
-    const legacyPoints = Number(readStorage('vee101u-exam-totals-v1', {}).points) || 0;
+    const uid=currentUid();
+    if(!uid){view.innerHTML='<div class="exam-panel"><h2>教用原卷測驗</h2><p>請先確認已綁定身分，再開始正式作答。</p><button id="instantBind">確認學生身分</button></div>';$('instantBind').onclick=()=>{if(window.LifeOSGrades?.require())openQuiz(selected.id)};return}
+    let run=getRun(uid,selected.id);
+    if(!run){run={uid,unit:selected.id,id:crypto.randomUUID(),answers:{},pastPoints:0,startedAt:new Date().toISOString()};if(!writeRun(run)){view.innerHTML='<p>瀏覽器無法保存測驗進度，請允許本機儲存後再作答。</p>';return}}
+    const lgId=run.id,answers=run.answers;
+    const sameRun=()=>currentUid()===uid&&getRun(uid,selected.id)?.id===lgId;
     view.innerHTML = `<div class="exam-panel"><h2>教用原卷測驗 · ${title(selected)}</h2>
       <label>測驗單元<select id="instantUnit">${papers.map(p => `<option value="${p.id}" ${p.id===selected.id?'selected':''}>${title(p)}</option>`).join('')}</select></label>
       <p>每次依原卷順序作答 25 題，包含 15 題配合題、5 題選擇題、5 題拼字題。每題 4 分。</p>
       <div class="instant-score" id="instantScore" role="status"></div>
-      <p id="instantStorage" role="status"></p><button type="button" id="instantRestart" hidden>再做一次完整考卷</button>
+      <p id="instantStorage" role="status"></p><button type="button" id="instantRetry" hidden>重試提交</button><button type="button" id="instantRestart" hidden>再做一次完整考卷</button>
+      <details><summary>舊版未上傳成績如何處理</summary><p>舊版本機紀錄未保存身分、首次作答時間或交卷查核碼，不能直接當作正式成績補傳。請保留原手機紀錄與截圖，請老師私下核對舊紀錄；勿為補傳而重做考卷。</p><button type="button" id="instantLegacy">查看本單元舊版紀錄（未驗證）</button><p id="instantLegacyResult"></p></details>
       ${selected.questions.map(q => `<form class="teacher-question" data-number="${q.number}">
         ${[1,16,21].includes(q.number)?`<h3>${{1:'I. 配合題',16:'II. 選擇題',21:'III. 拼字題'}[q.number]}</h3>`:''}
         <p lang="en"><strong>${q.number}.</strong> ${esc(q.english)}</p>
         ${q.options.length ? `<fieldset><legend>選擇答案</legend>${q.options.map(o => `<label class="instant-choice"><input type="radio" name="answer" value="${o.letter}" required> (${o.letter}) ${esc(o.english)}</label>`).join('')}</fieldset>` : '<label>輸入完整英文單字<input name="answer" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>'}
         <button type="submit">確認答案</button><div class="instant-feedback" role="status"></div></form>`).join('')}</div>`;
-    function updateScore() {
-      const results = Object.values(answers);$('instantScore').setAttribute('data-lg-score','');if(results.length===25&&fresh.size===25)window.LifeOSGrades?.record({id:lgId,unit:'教用原卷 '+title(selected),correct:results.filter(a=>a.correct).length,total:25,points:results.filter(a=>a.correct).length*4,maxPoints:100});
-      $('instantScore').textContent = `已作答 ${results.length} / 25 題 · 本次 ${results.filter(a=>a.correct).length*4} / 100 分 · 累積 ${legacyPoints + quizState.points} 分`;
-      $('instantRestart').hidden = results.length !== 25;
+    function updateScore(submit=false) {
+      const complete=selected.questions.every(q=>Object.hasOwn(answers,q.number)),results=selected.questions.map(q=>answers[q.number]).filter(Boolean),correct=results.filter(a=>a.correct).length;
+      $('instantScore').setAttribute('data-lg-score','');
+      $('instantScore').textContent = `已作答 ${results.length} / 25 題 · 本次 ${correct*4} / 100 分 · 此身分本機累積 ${localPoints(uid)} 分`;
+      const grade=window.LifeOSGrades;
+      if(complete&&sameRun()&&submit&&grade?.submissionState(lgId)!=='confirmed'){
+        grade?.record({id:lgId,unit:'教用原卷 '+title(selected),correct,total:25,points:correct*4,maxPoints:100,selfAssessed:false});
+      }
+      const state=complete?grade?.submissionState(lgId):'incomplete';
+      $('instantStorage').textContent=state==='confirmed'?'雲端已確認收件，請至有日期的累積成績查看查核碼。':state==='pending'?'本卷25題已完成；待傳紀錄已保存。本機完成不代表雲端收到，連網後可重試。':complete?'本卷已完成但尚未確認待傳，請按重試提交。':'作答進度已保存，本卷未完成不計入正式成績。';
+      $('instantRestart').hidden=!complete||!['confirmed','pending'].includes(state);
+      $('instantRetry').hidden=!complete||state==='confirmed';
     }
     function showResult(form, question, result) {
       const correctAnswer = question.options.length ? `(${question.answer}) ${question.answerWord}` : question.answerWord;
@@ -86,31 +105,37 @@
       if (answers[question.number]) showResult(form, question, answers[question.number]);
       form.onsubmit = event => {
         event.preventDefault();
-        if(!window.LifeOSGrades?.require())return;
-        if (answers[question.number]) return;
+        if(!window.LifeOSGrades?.require()||!sameRun())return;
+        const latest=getRun(uid,selected.id);
+        if(!latest||latest.id!==lgId)return;
+        if (latest.answers[question.number]) {openQuiz(selected.id);return;}
         const value = String(new FormData(form).get('answer') || '').trim();
         if (!value) return;
         const result = {value, correct: normalize(value) === normalize(question.answer)};
-        answers[question.number] = result;fresh.add(question.number);
-        if (result.correct) quizState.points += 4;
-        saveQuiz();
+        latest.answers[question.number]=result;
+        if(selected.questions.every(q=>Object.hasOwn(latest.answers,q.number)))latest.completedAt=new Date().toISOString();
+        if(!writeRun(latest)){$('instantStorage').textContent='無法儲存本題，請確認瀏覽器空間後重新提交本題。';return}
+        Object.assign(answers,latest.answers);
         showResult(form, question, result);
-        updateScore();
+        updateScore(true);
       };
     }
-    function saveQuiz() {
-      try { localStorage.setItem(quizKey, JSON.stringify(quizState)); }
-      catch { $('instantStorage').textContent = '瀏覽器無法儲存進度。本次分數仍會顯示。'; }
-    }
     $('instantRestart').onclick = () => {
-      quizState.units[selected.id] = {};delete lgTeacherRuns[selected.id];
-      saveQuiz();
-      openQuiz(selected.id);
-      view.scrollIntoView({block:'start'});
+      if(!sameRun())return;const latest=getRun(uid,selected.id);const state=window.LifeOSGrades?.submissionState(lgId);
+      if(!['confirmed','pending'].includes(state)||!selected.questions.every(q=>Object.hasOwn(latest.answers,q.number)))return;
+      const next={uid,unit:selected.id,id:crypto.randomUUID(),answers:{},pastPoints:(latest.pastPoints||0)+Object.values(latest.answers).filter(a=>a.correct).length*4,startedAt:new Date().toISOString()};
+      if(!writeRun(next))return;
+      openQuiz(selected.id);view.scrollIntoView({block:'start'});
     };
+    $('instantRetry').onclick=()=>{if(sameRun()){updateScore(true);window.LifeOSGrades?.retry()}};
+    $('instantLegacy').onclick=()=>{const legacy=readStorage(quizKey,{units:{}}).units?.[selected.id]||{}, old=selected.questions.map(q=>legacy[q.number]).filter(Boolean);$('instantLegacyResult').textContent=old.length?`舊版未驗證本機紀錄：${old.length}/25題、${old.filter(a=>a.correct).length*4}/100分。無可信身分與交卷日期；不得自動補傳。請老師核對。`:'找不到本機舊版紀錄。請保留原截圖並聯絡老師。'};
     $('instantUnit').onchange = event => openQuiz(event.target.value);
-    updateScore();
+    onGradeUpdate=()=>{if(!view.hidden&&$('instantScore')&&sameRun())updateScore(false)};
+    updateScore(true);
   }
+  window.addEventListener('lifeos-grade-outbox',()=>onGradeUpdate?.());
+  window.addEventListener('lifeos-quiz-identity',()=>{if(!$('examView').hidden&&$('tabExam').classList.contains('active'))openQuiz(currentUnit)});
+  window.addEventListener('storage',e=>{if(e.key===attemptKey(currentUid(),currentUnit)&&!$('examView').hidden&&$('tabExam').classList.contains('active'))openQuiz(currentUnit)});
   $('tabExam').onclick = () => openQuiz($('unit').value);
   document.addEventListener('click', event => {
     const button = event.target.closest('#unitDirectory [data-exam-unit]');
