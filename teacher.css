@@ -10,3 +10,10 @@
   .teacher-bilingual {max-height:none;overflow:visible;}
   .teacher-question,.teacher-question fieldset {min-inline-size:0;overflow-wrap:anywhere;}
 }
+
+/* 20261224-speech-v1: buttons remain available on locked answer feedback. */
+.vee-option {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0}
+.vee-option label {flex:1 1 12rem;min-width:0}
+button.vee-speak {font-size:14px;line-height:1.35;min-height:44px;max-width:100%;padding:7px 11px;white-space:normal;border:1px solid var(--brand);background:#e9f5f7;color:#14546d;border-radius:8px;vertical-align:middle}
+button[data-vee-speaking=true] {outline:2px solid var(--brand)}
+@media print{button.vee-speak{display:none!important}}

@@ -79,8 +79,8 @@
       <details><summary>舊版未上傳成績如何處理</summary><p>舊版本機紀錄未保存身分、首次作答時間或交卷查核碼，不能直接當作正式成績補傳。請保留原手機紀錄與截圖，請老師私下核對舊紀錄；勿為補傳而重做考卷。</p><button type="button" id="instantLegacy">查看本單元舊版紀錄（未驗證）</button><p id="instantLegacyResult"></p></details>
       ${selected.questions.map(q => `<form class="teacher-question" data-number="${q.number}">
         ${[1,16,21].includes(q.number)?`<h3>${{1:'I. 配合題',16:'II. 選擇題',21:'III. 拼字題'}[q.number]}</h3>`:''}
-        <p lang="en"><strong>${q.number}.</strong> ${esc(q.english)}</p>
-        ${q.options.length ? `<fieldset><legend>選擇答案</legend>${q.options.map(o => `<label class="instant-choice"><input type="radio" name="answer" value="${o.letter}" required> (${o.letter}) ${esc(o.english)}</label>`).join('')}</fieldset>` : '<label>輸入完整英文單字<input name="answer" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>'}
+        <p lang="en"><strong>${q.number}.</strong> ${esc(q.english)}</p>${VeeSpeech.button(q.english,"朗讀題目")}
+        ${q.options.length ? `<fieldset><legend>選擇答案</legend>${q.options.map(o => `<div class="vee-option"><label class="instant-choice"><input type="radio" name="answer" value="${o.letter}" required> (${o.letter}) ${esc(o.english)}</label>${VeeSpeech.button(o.english,"朗讀 "+o.letter)}</div>`).join('')}</fieldset>` : '<label>輸入完整英文單字<input name="answer" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>'}
         <button type="submit">確認答案</button><div class="instant-feedback" role="status"></div></form>`).join('')}</div>`;
     function updateScore(submit=false) {
       const complete=selected.questions.every(q=>Object.hasOwn(answers,q.number)),results=selected.questions.map(q=>answers[q.number]).filter(Boolean),correct=results.filter(a=>a.correct).length;
@@ -97,8 +97,8 @@
     }
     function showResult(form, question, result) {
       const correctAnswer = question.options.length ? `(${question.answer}) ${question.answerWord}` : question.answerWord;
-      form.querySelector('.instant-feedback').innerHTML = `<p><strong>${result.correct?'答對，+4 分':'答錯，+0 分'}</strong> · 你的答案 ${esc(result.value)} · 正確答案 ${esc(correctAnswer)}</p><p lang="en">${esc(full(question))}</p><p>${esc(question.chinese)}</p>`;
-      form.querySelectorAll('input, button').forEach(control => { control.disabled = true; });
+      form.querySelector('.instant-feedback').innerHTML = `<p><strong>${result.correct?'答對，+4 分':'答錯，+0 分'}</strong> · 你的答案 ${esc(result.value)} · 正確答案 ${esc(correctAnswer)}</p><p lang="en">${esc(full(question))}</p>${VeeSpeech.button(full(question),"朗讀完整解答")} ${VeeSpeech.button(question.answerWord,"朗讀答案單字")}<p>${esc(question.chinese)}</p>`;
+      form.querySelectorAll('input, button[type=submit]').forEach(control => { control.disabled = true; });
     }
     for (const form of view.querySelectorAll('form[data-number]')) {
       const question = selected.questions[Number(form.dataset.number)-1];
