@@ -92,6 +92,7 @@
       }
       const state=complete?grade?.submissionState(lgId):'incomplete';
       $('instantStorage').textContent=state==='confirmed'?'雲端已確認收件，請至有日期的累積成績查看查核碼。':state==='pending'?'本卷25題已完成；待傳紀錄已保存。本機完成不代表雲端收到，連網後可重試。':complete?'本卷已完成但尚未確認待傳，請按重試提交。':'作答進度已保存，本卷未完成不計入正式成績。';
+      if(state==='pending'&&grade?.attemptNote(lgId))$('instantStorage').textContent=grade.attemptNote(lgId);
       $('instantRestart').hidden=!complete||!['confirmed','pending'].includes(state);
       $('instantRetry').hidden=!complete||state==='confirmed';
     }
