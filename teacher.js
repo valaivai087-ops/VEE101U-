@@ -98,7 +98,7 @@
     }
     function showResult(form, question, result) {
       const correctAnswer = question.options.length ? `(${question.answer}) ${question.answerWord}` : question.answerWord;
-      form.querySelector('.instant-feedback').innerHTML = `<p><strong>${result.correct?'答對，+4 分':'答錯，+0 分'}</strong> · 你的答案 ${esc(result.value)} · 正確答案 ${esc(correctAnswer)}</p><p lang="en">${esc(full(question))}</p>${VeeSpeech.button(full(question),"朗讀完整解答")} ${VeeSpeech.button(question.answerWord,"朗讀答案單字")}<p>${esc(question.chinese)}</p>`;
+      form.querySelector('.instant-feedback').innerHTML = `<p><strong>${result.correct?'答對｜本題得分 4／4 分':'答錯｜本題得分 0／4 分'}</strong> · 你的答案 ${esc(result.value)} · 正確答案 ${esc(correctAnswer)}</p><p lang="en">${esc(full(question))}</p>${VeeSpeech.button(full(question),"朗讀完整解答")} ${VeeSpeech.button(question.answerWord,"朗讀答案單字")}<p><strong>解析：</strong>${esc(question.chinese)}</p>`;
       form.querySelectorAll('input, button[type=submit]').forEach(control => { control.disabled = true; });
     }
     for (const form of view.querySelectorAll('form[data-number]')) {
@@ -120,6 +120,7 @@
         showResult(form, question, result);
         updateScore(true);
       };
+      if(question.options.length) form.onchange=event=>{if(event.target.matches('input[type=radio]')&&!event.target.disabled)form.requestSubmit();};
     }
     $('instantRestart').onclick = () => {
       if(!sameRun())return;const latest=getRun(uid,selected.id);const state=window.LifeOSGrades?.submissionState(lgId);
